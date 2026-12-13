@@ -7045,10 +7045,13 @@
         camHubFront = front;
         camStreamActive = true;
 
-        // Direct execution to backend
+        // Clear the old frame so it doesn't look like it's frozen
+        document.getElementById("hub-stream-img").src = "";
+
+        // Send the command
         exec("start_video", { front: front });
 
-        updateHubStatus((front ? "FRONT" : "BACK") + " STREAMING ACTIVE");
+        updateHubStatus((front ? "FRONT" : "BACK") + " STREAMING...");
         updateCamBadge();
       }
 
