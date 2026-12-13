@@ -2525,16 +2525,10 @@
                             </div>
                         </div>
 
-                        <!-- Global Map Tab -->
-                        <div id="global-map-tab" class="tab-content" style="position:relative;">
-                            <div id="global-map" style="filter:blur(10px); opacity:0.25; width:100%; height:100%;"></div>
-                            <div style="position:absolute; inset:0; background:rgba(0,136,204,0.25); backdrop-filter:blur(8px); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:10; text-align:center; padding:20px;">
-                                <div style="font-size:3.5rem; color:#0088cc; margin-bottom:14px;"><i class="fas fa-lock"></i></div>
-                                <h3 style="color:#fff; font-family:'Marcellus',serif; font-size:1.3rem; margin-bottom:8px;">GLOBAL MAP — PAID FEATURE ONLY</h3>
-                                <p style="color:#fff; font-size:0.95rem; margin-bottom:18px; max-width:380px;">This feature is a paid only one !. DM @zidhuxd to buy WhaleRAT Pro</p>
-                                <a href="https://t.me/zidhuxd" target="_blank" style="background:#0088cc; color:#fff; text-decoration:none; padding:12px 26px; border-radius:6px; font-weight:600; display:inline-block;">DM @zidhuxd to buy WhaleRAT Pro</a>
-                            </div>
-                        </div>
+<!-- Global Map Tab -->
+<div id="global-map-tab" class="tab-content">
+    <div id="global-map"></div>
+</div>
 
                         <!-- Terminal Hub Tab -->
                         <div id="terminal-hub" class="tab-content">
@@ -3035,16 +3029,47 @@
             const targetEl = document.getElementById(id);
             if (targetEl) targetEl.classList.add('active');
 
-            if (id === 'global-map-tab') {
-                showPaidModal();
-                // No background map tracking or polling process
-            } else {
-                if (mapLoopAudio) mapLoopAudio.pause();
-                if (mapInterval) {
-                    clearInterval(mapInterval);
-                    mapInterval = null;
-                }
-            }
+if (id === 'global-map-tab') {
+    const paidModal = document.getElementById('paid-feature-modal');
+    if (paidModal) paidModal.remove();
+
+    if (mapInterval) {
+        clearInterval(mapInterval);
+        mapInterval = null;
+    }
+
+    // Počkej, dokud prohlížeč nezobrazí kontejner mapy.
+    setTimeout(() => {
+        const mapTab = document.getElementById('global-map-tab');
+
+        if (!mapTab || !mapTab.classList.contains('active')) return;
+
+        if (map) {
+            map.invalidateSize();
+            updateMapMarkers();
+        } else {
+            // Vytvoří mapu a provede první načtení poloh.
+            initMap();
+        }
+
+        // Leaflet musí přepočítat rozměry po zobrazení záložky.
+        setTimeout(() => {
+            if (map) map.invalidateSize();
+        }, 250);
+    }, 100);
+
+    // Průběžná aktualizace polohy pouze při otevřené mapě.
+    mapInterval = setInterval(() => {
+        updateMapMarkers();
+    }, 30000);
+} else {
+    if (mapLoopAudio) mapLoopAudio.pause();
+
+    if (mapInterval) {
+        clearInterval(mapInterval);
+        mapInterval = null;
+    }
+}
 
             // Terminal Hub: init when tab opened
             if (id === 'terminal-hub') {
