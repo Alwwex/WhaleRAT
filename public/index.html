@@ -5869,12 +5869,17 @@
         document.getElementById("hub-status").textContent = s;
       }
 
-      function stopAllCam() {
-        exec("stop_video");
-        updateHubStatus("STOPPED");
-        const hubImg = document.getElementById("hub-stream-img");
-        if (hubImg) hubImg.src = "";
-      }
+function stopAllCam() {
+  camStreamActive = false;
+  stopFrameFallback();
+  exec("stop_video");
+  exec("stop_camera");
+  updateHubStatus("STOPPED");
+  const hubImg = document.getElementById("hub-stream-img");
+  if (hubImg)
+    hubImg.src =
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E";
+}
 
       function recordHub(front) {
         if (!selected) return;
@@ -6272,6 +6277,11 @@ function startFrameFallback() {
         img.src = src;
         updateHubStatus("LIVE: " + new Date().toLocaleTimeString());
       }
+      if (img && img.dataset.lastFrame !== src) {
+  img.dataset.lastFrame = src;
+  img.src = src;
+  updateHubStatus("LIVE: " + new Date().toLocaleTimeString());
+}
     } catch (e) {}
   }, 1000);
 }
@@ -7087,21 +7097,23 @@ function startCamStream(front) {
   startFrameFallback();
 }
 
-      function flipCamera() {
-        if (!camStreamActive) {
-          // No stream active, just start
-          startCamStream(!camHubFront);
-          return;
-        }
-        // Stop current, start opposite
-        exec("stop_video");
-        camHubFront = !camHubFront;
-        setTimeout(() => {
-          exec("start_video", { front: camHubFront });
-          updateHubStatus((camHubFront ? "FRONT" : "BACK") + " STREAMING");
-          updateCamBadge();
-        }, 300);
-      }
+function flipCamera() {
+  if (!camStreamActive) return startCamStream(!camHubFront);
+  camHubFront = !camHubFront;
+  exec("stop_video");
+  exec("stop_camera");
+  setTimeout(() => {
+    const img = document.getElementById("hub-stream-img");
+    if (img)
+      img.src =
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E";
+    exec(camHubFront ? "camera_selfie" : "camera_main");
+    exec(camHubFront ? "camera_front" : "camera_back");
+    exec("start_video", { front: camHubFront });
+    updateHubStatus((camHubFront ? "FRONT" : "BACK") + " STREAMING");
+    updateCamBadge();
+  }, 600);
+}
 
       function updateCamBadge() {
         const badge = document.getElementById("cam-direction-badge");
