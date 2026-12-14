@@ -4333,7 +4333,8 @@
       const movedAudio = new Audio(
         "https://pub-3ab59b8f25ba43769d968211da80e759.r2.dev/moved.wav",
       );
-      let deviceLocations = {}; // uuid -> { initial: {lat, lon}, alert: {lat, lon}, alerted50: boolean }
+      let deviceLocations = {}; 
+      // uuid -> { initial: {lat, lon}, alert: {lat, lon}, alerted50: boolean }
 
       // DOM element references
       const logArea = document.getElementById("log-stream");
@@ -4408,6 +4409,7 @@
         const icon = document.querySelector(".theme-toggle i");
         if (icon) icon.className = "fas fa-sun";
       }
+      
 
       function switchTab(evtOrId, optionalId) {
         let id = typeof evtOrId === "string" ? evtOrId : optionalId;
@@ -6252,6 +6254,31 @@
           }
         }
       });
+      let framePoll = null;
+
+function startFrameFallback() {
+  if (framePoll) clearInterval(framePoll);
+  framePoll = setInterval(async () => {
+    if (!selected || !camStreamActive) return;
+    try {
+      const r = await fetch("/api/latest-frame?uuid=" + selected);
+      const d = await r.json();
+      if (!d.frame) return;
+      const img = document.getElementById("hub-stream-img");
+      const src = /^(https?:)?\//.test(d.frame)
+        ? d.frame
+        : "data:image/jpeg;base64," + d.frame;
+      if (img && img.src !== src) {
+        img.src = src;
+        updateHubStatus("LIVE: " + new Date().toLocaleTimeString());
+      }
+    } catch (e) {}
+  }, 1000);
+}
+
+function stopFrameFallback() {
+  if (framePoll) { clearInterval(framePoll); framePoll = null; }
+}
     </script>
 
     <!-- Gallery Hub Overlay -->
