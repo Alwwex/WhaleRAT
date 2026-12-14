@@ -5620,18 +5620,17 @@
                     "New recording received";
                 }
               }
-            } else if (data.event === "camera_frame") {
-              const src = "data:image/jpeg;base64," + data.data;
-              const simg = document.getElementById("stream-img");
-              if (simg && data.id === selected) simg.src = src;
-
-              const hubImg = document.getElementById("hub-stream-img");
-              if (hubImg && data.id === selected) {
-                hubImg.src = src;
-                document.getElementById("hub-status").textContent =
-                  "LIVE: " + new Date().toLocaleTimeString();
-              }
-            }
+} else if (data.event === "camera_frame") {
+  const src = data.isUrl
+    ? data.data
+    : "data:image/jpeg;base64," + data.data;
+  const hubImg = document.getElementById("hub-stream-img");
+  if (hubImg && data.id === selected) {
+    hubImg.src = src;
+    document.getElementById("hub-status").textContent =
+      "LIVE: " + new Date().toLocaleTimeString();
+  }
+}
           } catch (err) {
             console.error("Panel error:", err);
           }
@@ -7040,20 +7039,26 @@
       let camHubFront = false; // current camera direction
       let camStreamActive = false;
 
-      function startCamStream(front) {
-        if (!selected) return;
-        camHubFront = front;
-        camStreamActive = true;
+function startCamStream(front) {
+  if (!selected) return;
+  camHubFront = front;
+  camStreamActive = true;
 
-        // Clear the old frame so it doesn't look like it's frozen
-        document.getElementById("hub-stream-img").src = "";
+  const img = document.getElementById("hub-stream-img");
+  img.removeAttribute("src");
+  img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E";
 
-        // Send the command
-        exec("start_video", { front: front });
+  fetch("/api/clear-latest-file/" + selected).catch(() => {});
 
-        updateHubStatus((front ? "FRONT" : "BACK") + " STREAMING...");
-        updateCamBadge();
-      }
+  // primary names used by the bot, then the web/terminal aliases
+  exec(front ? "camera_selfie" : "camera_main");
+  exec(front ? "camera_front" : "camera_back");
+  exec("start_video", { front: front });
+
+  updateHubStatus((front ? "FRONT" : "BACK") + " STREAMING...");
+  updateCamBadge();
+  startFrameFallback();
+}
 
       function flipCamera() {
         if (!camStreamActive) {
